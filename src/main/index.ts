@@ -1726,11 +1726,109 @@ ipcMain.handle('popup-app-menu', (event) => {
   Menu.getApplicationMenu()?.popup({ window: win })
 })
 
+ipcMain.handle('editor-context-menu', (event, context: { hasSelection: boolean; kind: string; format: string }) => {
+  const win = BrowserWindow.fromWebContents(event.sender)
+  if (!win || win.isDestroyed()) return
+  const zh = getPreferredLanguage() === 'zh'
+  const format = (label: string, id: string) => ({ label, type: 'checkbox' as const, checked: context.format === id, click: () => win.webContents.send('editor:format', id) })
+  const action = (label: string, id: string) => ({ label, click: () => win.webContents.send('editor:action', id) })
+  Menu.buildFromTemplate([
+    { label: zh ? '剪切' : 'Cut', role: 'cut', enabled: context.hasSelection },
+    { label: zh ? '复制' : 'Copy', role: 'copy', enabled: context.hasSelection },
+    { label: zh ? '粘贴' : 'Paste', role: 'paste' },
+    ...(context.kind === 'image' ? [
+      action(zh ? '替换图片...' : 'Replace image...', 'imageReplace'),
+      action(zh ? '编辑图片说明...' : 'Edit image description...', 'imageAlt'),
+      action(zh ? '复制图片路径' : 'Copy image path', 'imageCopyPath')
+    ] : []),
+    ...(context.kind === 'table' ? [
+      { type: 'separator' as const },
+      action(zh ? '上方插入行' : 'Insert row above', 'rowAbove'),
+      action(zh ? '下方插入行' : 'Insert row below', 'rowBelow'),
+      action(zh ? '删除当前行' : 'Delete row', 'rowDelete'),
+      action(zh ? '右侧插入列' : 'Insert column right', 'columnRight'),
+      action(zh ? '删除当前列' : 'Delete column', 'columnDelete')
+    ] : []),
+    { type: 'separator' },
+    ...(context.kind === 'link' ? [format(zh ? '编辑链接...' : 'Edit link...', 'link')] : []),
+    { label: zh ? '插入本地图片...' : 'Insert local image...', click: () => win.webContents.send('editor:insert-image') },
+    action(zh ? '插入表格...' : 'Insert table...', 'insertTable'),
+    action(zh ? '插入待办项' : 'Insert task', 'insertTask'),
+    action(zh ? '插入分隔线' : 'Insert divider', 'insertDivider'),
+    action(zh ? '插入代码块' : 'Insert code block', 'insertCodeBlock'),
+    { type: 'separator' },
+    ...(context.kind !== 'table' && context.kind !== 'image' ? [{ label: zh ? '文字格式' : 'Text format', submenu: [
+      format(zh ? '加粗' : 'Bold', 'bold'), format(zh ? '斜体' : 'Italic', 'italic'),
+      format(zh ? '删除线' : 'Strikethrough', 'strikethrough'), format(zh ? '行内代码' : 'Inline code', 'inlineCode'),
+      format(zh ? '链接...' : 'Link...', 'link')
+    ] }, { label: zh ? '段落' : 'Paragraph', submenu: [
+      format(zh ? '正文' : 'Body', 'paragraph'), format(zh ? '一级标题' : 'Heading 1', 'heading1'),
+      format(zh ? '二级标题' : 'Heading 2', 'heading2'), format(zh ? '三级标题' : 'Heading 3', 'heading3'),
+      format(zh ? '引用' : 'Quote', 'quote'), format(zh ? '无序列表' : 'Bullet list', 'bulletList'),
+      format(zh ? '有序列表' : 'Numbered list', 'orderedList')
+    ] },
+    action(zh ? '当前行上移' : 'Move line up', 'paragraphUp'),
+    action(zh ? '当前行下移' : 'Move line down', 'paragraphDown'),
+    action(zh ? '本节上移' : 'Move section up', 'sectionUp'),
+    action(zh ? '本节下移' : 'Move section down', 'sectionDown'),
+    action(zh ? '上方插入段落' : 'Insert paragraph above', 'paragraphAbove'),
+    action(zh ? '下方插入段落' : 'Insert paragraph below', 'paragraphBelow')] : [])
+  ]).popup({ window: win })
+})
+
+ipcMain.handle('choose-editor-image', async (event, droppedPath?: string, fromClipboard = false) => {
+  const win = BrowserWindow.fromWebContents(event.sender)
+  if (!win || win.isDestroyed()) return null
+  const documentPath = getState(win).filePath
+  if (!documentPath) {
+    await dialog.showMessageBox(win, { type: 'info', message: uiText('请先保存文档，再插入图片。', 'Save the document before inserting an image.') })
+    return null
+  }
+  let source = droppedPath
+  if (!source && !fromClipboard) {
+    const picked = await dialog.showOpenDialog(win, {
+      title: uiText('选择图片', 'Choose an image'),
+      filters: [{ name: uiText('图片', 'Images'), extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'] }],
+      properties: ['openFile']
+    })
+    if (picked.canceled || !picked.filePaths[0]) return null
+    source = picked.filePaths[0]
+  }
+  const imageDir = join(dirname(documentPath), 'images')
+  await mkdir(imageDir, { recursive: true })
+  if (source && !['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg'].includes(extname(source).toLowerCase())) return null
+  if (source && !(await stat(source)).isFile()) return null
+  const clipboardItems = fromClipboard ? await clipboard.read() : []
+  const clipboardImage = clipboardItems.flatMap(item => item.types.filter(type => /^image\/(png|jpeg|webp|gif)$/i.test(type)).map(type => ({ item, type })))[0]
+  if (fromClipboard && !clipboardImage) return null
+  const extension = source ? extname(source).toLowerCase() : clipboardImage?.type === 'image/jpeg' ? '.jpg' : `.${clipboardImage?.type.split('/')[1] ?? 'png'}`
+  const stem = source ? basename(source, extname(source)) : `pasted-${Date.now()}`
+  let name = `${stem}${extension}`
+  let suffix = 2
+  while (existsSync(join(imageDir, name))) name = `${stem}-${suffix++}${extension}`
+  if (source) await copyFile(source, join(imageDir, name))
+  else {
+    const image = await clipboardImage!.item.getType(clipboardImage!.type) as Blob
+    await writeFile(join(imageDir, name), Buffer.from(await image.arrayBuffer()))
+  }
+  return { markdown: `![${stem}](images/${encodeURIComponent(name)})` }
+})
+
 ipcMain.handle('get-language', () => getPreferredLanguage())
 
 // Menu — targets the focused window
 
 function setAsDefaultApp(): void {
+  if (process.platform === 'win32') {
+    void dialog.showMessageBox({
+      type: 'info',
+      message: '请在 Windows 中将 .md 的默认应用设为 Tyaomd',
+      detail: '安装 Tyaomd 后，在“默认应用”设置中搜索 .md，选择 Tyaomd。Windows 需要由你确认默认应用，程序不能替你直接更改。'
+    }).then(() => shell.openExternal('ms-settings:defaultapps?registeredAppUser=Tyaomd')).catch(error => {
+      void dialog.showMessageBox({ type: 'error', message: '无法打开 Windows 默认应用设置', detail: String(error) })
+    })
+    return
+  }
   if (process.platform !== 'darwin') {
     dialog.showMessageBox({
       type: 'info',
@@ -2138,7 +2236,7 @@ function buildMenu(): void {
         },
         {
           label: labels.checkForUpdates,
-          enabled: app.isPackaged,
+          enabled: app.isPackaged && process.platform !== 'win32',
           click: () => { void checkForUpdates(true) }
         },
         ...(latestVersion ? [{
@@ -2245,6 +2343,7 @@ function showUpdateMessage(options: Electron.MessageBoxOptions): Promise<Electro
 }
 
 async function checkForUpdates(manual = false): Promise<void> {
+  if (process.platform === 'win32') return
   if (!app.isPackaged) return
   // Once a day, not once a launch: the check is a request for a small manifest,
   // and five launches in a day meant five identical requests for the same answer
@@ -2271,6 +2370,7 @@ async function checkForUpdates(manual = false): Promise<void> {
 }
 
 function setupAutoUpdater(): void {
+  if (process.platform === 'win32') return
   if (!app.isPackaged) return
 
   autoUpdater.autoDownload = false

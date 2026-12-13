@@ -12,14 +12,20 @@
 import { type EditorState, type SelectionRange } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { createEditorCore, getEditorHandle, type EditorHandle } from './core'
-import { finishTableComposition } from './table-editing'
+import { finishTableComposition, runTableAction as runTableEdit, type TableAction } from './table-editing'
 import { footnoteDefinitions } from './footnotes'
 import { selectionHTMLFrom } from './clean-html'
 import { renderWholeDocument, restoreViewport } from '../print-layout'
 
 import { headingFlashEffect, setCleanExport as setCleanExportEffect, setDocumentFileUrlEffect, primeDocumentFileUrl } from './live-preview'
 export { setImageUrlResolver, type ImageUrlResolver } from './live-preview'
-import { runFormatCommand as runFormat, type FormatCommandId } from './format-commands'
+import { runFormatCommand as runFormat, linkRangeAt, type FormatCommandId } from './format-commands'
+export { linkRangeAt }
+export type { TableAction }
+export function runTableAction(id: TableAction): boolean {
+  const view = getEditorHandle()?.getView()
+  return view ? runTableEdit(view, id) : false
+}
 import { isChinese } from '../ui-language'
 import { headingAnchorLine } from './heading-anchor'
 import { isDiagramZoomed } from './mermaid-bridge'
@@ -123,6 +129,7 @@ export type { FormatCommandId }
 export function runFormatCommand(id: FormatCommandId): void {
   const view = getEditorHandle()?.getView()
   if (!view) return
+  view.focus()
   runFormat(view, id)
 }
 

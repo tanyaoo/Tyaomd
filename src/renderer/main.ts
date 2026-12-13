@@ -1,4 +1,4 @@
-import { createEditor, finishEditorComposition, focusEditor, getMarkdown, getEditorView, getEditorScroller, onEditorJumpPhase, setMarkdown, setEditorEditable, getEditorState, restoreEditorState, applyMarkdownStyle, runFormatCommand, jumpToLine, jumpToHeading, setCleanExport, setDocumentFileUrl, remeasureEditor, type FormatCommandId } from './editor/editor'
+import { createEditor, finishEditorComposition, focusEditor, getMarkdown, getEditorView, getEditorScroller, onEditorJumpPhase, setMarkdown, setEditorEditable, getEditorState, restoreEditorState, applyMarkdownStyle, runFormatCommand, runTableAction, linkRangeAt, jumpToLine, jumpToHeading, setCleanExport, setDocumentFileUrl, remeasureEditor, type FormatCommandId, type TableAction } from './editor/editor'
 import { markdownForWord } from './editor/mermaid-export'
 import { withDiagramZoomPaused } from './editor/mermaid-bridge'
 import { jumpToSourceLine, sourceLineTops, sourcePositionTop } from './editor/source-line'
@@ -1991,19 +1991,295 @@ async function init(): Promise<void> {
     if (delta === 0) resetEditorFontSize()
     else stepEditorFontSize(delta)
   })
-  api.onFormatCommand((id) => runFormatCommand(id as FormatCommandId))
+  const editLink = () => {
+    const view = getEditorView()
+    if (!view) return
+    const selection = view.state.selection.main
+    const existing = linkRangeAt(view, selection.from, selection.to)
+    const raw = existing ? view.state.doc.sliceString(existing.from, existing.to) : ''
+    const match = /^\[([^\]]*)\]\((\S+?)\)$/.exec(raw)
+    const from = existing?.from ?? selection.from
+    const to = existing?.to ?? selection.to
+    const dialog = document.createElement('dialog')
+    dialog.className = 'rename-dialog'
+    const form = document.createElement('form')
+    form.method = 'dialog'
+    const textLabel = document.createElement('label')
+    textLabel.textContent = isChinese() ? '显示文字' : 'Link text'
+    const textInput = document.createElement('input')
+    textInput.value = match?.[1] ?? view.state.doc.sliceString(from, to)
+    textLabel.append(textInput)
+    const urlLabel = document.createElement('label')
+    urlLabel.textContent = isChinese() ? '网址' : 'URL'
+    const urlInput = document.createElement('input')
+    urlInput.value = match?.[2] ?? ''
+    urlInput.placeholder = 'https://example.com'
+    urlLabel.append(urlInput)
+    const error = document.createElement('div')
+    error.className = 'rename-error'
+    const actions = document.createElement('div')
+    actions.className = 'rename-actions'
+    const cancel = document.createElement('button')
+    cancel.type = 'button'
+    cancel.textContent = isChinese() ? '取消' : 'Cancel'
+    cancel.addEventListener('click', () => dialog.close())
+    const save = document.createElement('button')
+    save.type = 'submit'
+    save.textContent = isChinese() ? '确定' : 'Apply'
+    actions.append(cancel, save)
+    form.append(textLabel, urlLabel, error, actions)
+    form.addEventListener('submit', event => {
+      event.preventDefault()
+      const url = urlInput.value.trim()
+      if (!/^(https?:\/\/|mailto:|#|\.\.?\/)/i.test(url) || /[\s)<>]/.test(url)) {
+        error.textContent = isChinese() ? '请输入有效的网址或相对路径。' : 'Enter a valid URL or relative path.'
+        return
+      }
+      const label = textInput.value.trim() || url
+      const insert = `[${label.replace(/[\[\]]/g, '')}](${url})`
+      view.dispatch({ changes: { from, to, insert }, selection: { anchor: from + insert.length }, userEvent: 'input' })
+      dialog.close()
+      view.focus()
+    })
+    dialog.addEventListener('close', () => dialog.remove(), { once: true })
+    dialog.append(form)
+    document.body.append(dialog)
+    dialog.showModal()
+    ;(textInput.value ? urlInput : textInput).focus()
+  }
+  let noticeTimer: ReturnType<typeof setTimeout> | null = null
+  const showWritingNotice = (message: string) => {
+    let notice = document.getElementById('writing-notice')
+    if (!notice) {
+      notice = document.createElement('div')
+      notice.id = 'writing-notice'
+      notice.className = 'writing-notice'
+      document.getElementById('editor-region')?.append(notice)
+    }
+    notice.textContent = message
+    notice.hidden = false
+    if (noticeTimer) clearTimeout(noticeTimer)
+    noticeTimer = setTimeout(() => { notice!.hidden = true }, 4500)
+  }
+  api.onFormatCommand((id) => {
+    if (id === 'link') { editLink(); return }
+    const view = getEditorView()
+    if (view?.state.selection.main.empty && ['bold', 'italic', 'strikethrough', 'inlineCode'].includes(id)) {
+      showWritingNotice(isChinese() ? '请先选中要设置格式的文字。' : 'Select text to format first.')
+      return
+    }
+    runFormatCommand(id as FormatCommandId)
+  })
+  const insertImage = (path?: string, position?: number, fromClipboard = false) => {
+    void api.chooseEditorImage(path, fromClipboard).then(result => {
+      const view = getEditorView()
+      if (!result || !view) return
+      const selection = view.state.selection.main
+      const from = position ?? selection.from
+      const to = position ?? selection.to
+      const before = view.state.doc.sliceString(0, from)
+      const after = view.state.doc.sliceString(to)
+      const insert = `${before && !before.endsWith('\n') ? '\n' : ''}${result.markdown}${after && !after.startsWith('\n') ? '\n' : ''}`
+      view.dispatch({ changes: { from, to, insert }, selection: { anchor: from + insert.length }, userEvent: 'input' })
+      view.focus()
+    })
+  }
+  api.onInsertEditorImage(() => insertImage())
+  const insertBlock = (content: string) => {
+    const view = getEditorView()
+    if (!view) return
+    const { from, to } = view.state.selection.main
+    const before = view.state.doc.sliceString(0, from)
+    const after = view.state.doc.sliceString(to)
+    const prefix = before && !before.endsWith('\n') ? '\n' : ''
+    const suffix = after && !after.startsWith('\n') ? '\n' : ''
+    const insert = prefix + content + suffix
+    view.dispatch({ changes: { from, to, insert }, selection: { anchor: from + prefix.length + content.length }, userEvent: 'input' })
+    view.focus()
+  }
+  const insertTable = () => {
+    const dialog = document.createElement('dialog')
+    dialog.className = 'rename-dialog'
+    const form = document.createElement('form')
+    form.method = 'dialog'
+    const rowsLabel = document.createElement('label')
+    rowsLabel.textContent = isChinese() ? '行数' : 'Rows'
+    const rowsInput = document.createElement('input')
+    rowsInput.type = 'number'; rowsInput.min = '1'; rowsInput.max = '30'; rowsInput.value = '2'
+    rowsLabel.append(rowsInput)
+    const colsLabel = document.createElement('label')
+    colsLabel.textContent = isChinese() ? '列数' : 'Columns'
+    const colsInput = document.createElement('input')
+    colsInput.type = 'number'; colsInput.min = '1'; colsInput.max = '12'; colsInput.value = '3'
+    colsLabel.append(colsInput)
+    const actions = document.createElement('div')
+    actions.className = 'rename-actions'
+    const cancel = document.createElement('button')
+    cancel.type = 'button'; cancel.textContent = isChinese() ? '取消' : 'Cancel'
+    cancel.addEventListener('click', () => dialog.close())
+    const save = document.createElement('button')
+    save.type = 'submit'; save.textContent = isChinese() ? '插入' : 'Insert'
+    actions.append(cancel, save)
+    form.append(rowsLabel, colsLabel, actions)
+    form.addEventListener('submit', event => {
+      event.preventDefault()
+      const rows = Math.max(1, Math.min(30, Number(rowsInput.value) || 2))
+      const cols = Math.max(1, Math.min(12, Number(colsInput.value) || 3))
+      const line = (values: string[]) => `| ${values.join(' | ')} |`
+      insertBlock([line(Array.from({ length: cols }, (_, i) => isChinese() ? `列 ${i + 1}` : `Column ${i + 1}`)), line(Array(cols).fill('---')), ...Array.from({ length: rows }, () => line(Array(cols).fill('')))].join('\n') + '\n')
+      dialog.close()
+    })
+    dialog.addEventListener('close', () => dialog.remove(), { once: true })
+    dialog.append(form); document.body.append(dialog); dialog.showModal(); rowsInput.focus()
+  }
+  api.onEditorAction(id => {
+    if (id === 'insertTable') { insertTable(); return }
+    if (id === 'insertTask') { insertBlock('- [ ] '); return }
+    if (id === 'insertDivider') { insertBlock('\n---\n'); return }
+    if (id === 'insertCodeBlock') { insertBlock('```\n\n```\n'); return }
+    if (['rowAbove', 'rowBelow', 'rowDelete', 'columnRight', 'columnDelete'].includes(id)) {
+      if (!runTableAction(id as TableAction)) showWritingNotice(isChinese() ? '当前表格不能执行这项操作。' : 'This table cannot perform that action.')
+      return
+    }
+    const view = getEditorView()
+    if (!view) return
+    if (id.startsWith('image')) {
+      const pos = view.state.selection.main.head
+      const line = view.state.doc.lineAt(pos)
+      const matches = [...line.text.matchAll(/!\[([^\]]*)\]\(([^)]+)\)/g)]
+      const found = matches.find(match => line.from + match.index! <= pos && pos <= line.from + match.index! + match[0].length) ?? matches[0]
+      if (!found) return
+      const from = line.from + found.index!
+      const to = from + found[0].length
+      if (id === 'imageCopyPath') { void navigator.clipboard.writeText(found[2]); return }
+      if (id === 'imageReplace') {
+        void api.chooseEditorImage().then(result => {
+          if (!result) return
+          view.dispatch({ changes: { from, to, insert: result.markdown }, userEvent: 'input' })
+          view.focus()
+        })
+        return
+      }
+      if (id === 'imageAlt') {
+        const dialog = document.createElement('dialog')
+        dialog.className = 'rename-dialog'
+        const form = document.createElement('form')
+        form.method = 'dialog'
+        const label = document.createElement('label')
+        label.textContent = isChinese() ? '图片说明' : 'Image description'
+        const input = document.createElement('input')
+        input.value = found[1]; label.append(input)
+        const actions = document.createElement('div')
+        actions.className = 'rename-actions'
+        const cancel = document.createElement('button')
+        cancel.type = 'button'; cancel.textContent = isChinese() ? '取消' : 'Cancel'
+        cancel.addEventListener('click', () => dialog.close())
+        const save = document.createElement('button')
+        save.type = 'submit'; save.textContent = isChinese() ? '确定' : 'Apply'
+        actions.append(cancel, save); form.append(label, actions)
+        form.addEventListener('submit', event => {
+          event.preventDefault()
+          view.dispatch({ changes: { from, to, insert: `![${input.value.replace(/[\[\]]/g, '')}](${found[2]})` }, userEvent: 'input' })
+          dialog.close(); view.focus()
+        })
+        dialog.addEventListener('close', () => dialog.remove(), { once: true })
+        dialog.append(form); document.body.append(dialog); dialog.showModal(); input.focus()
+      }
+      return
+    }
+    const line = view.state.doc.lineAt(view.state.selection.main.head)
+    if (id === 'paragraphAbove' || id === 'paragraphBelow') {
+      const at = id === 'paragraphAbove' ? line.from : line.to
+      view.dispatch({ changes: { from: at, insert: '\n' }, selection: { anchor: at + (id === 'paragraphAbove' ? 0 : 1) }, userEvent: 'input' })
+      view.focus(); return
+    }
+    if (id === 'paragraphUp' && line.number > 1) {
+      const previous = view.state.doc.line(line.number - 1)
+      view.dispatch({ changes: { from: previous.from, to: line.to, insert: line.text + '\n' + previous.text }, selection: { anchor: previous.from }, userEvent: 'input' })
+      view.focus(); return
+    }
+    if (id === 'paragraphDown' && line.number < view.state.doc.lines) {
+      const next = view.state.doc.line(line.number + 1)
+      view.dispatch({ changes: { from: line.from, to: next.to, insert: next.text + '\n' + line.text }, selection: { anchor: next.from }, userEvent: 'input' })
+      view.focus()
+    }
+    if (id === 'sectionUp' || id === 'sectionDown') {
+      const doc = view.state.doc
+      let heading = line.number
+      while (heading > 0 && !/^#{1,6} /.test(doc.line(heading).text)) heading--
+      if (!heading) return
+      const level = /^#+/.exec(doc.line(heading).text)![0].length
+      const sectionEnd = (start: number) => {
+        for (let n = start + 1; n <= doc.lines; n++) {
+          const match = /^(#{1,6}) /.exec(doc.line(n).text)
+          if (match && match[1].length <= level) return n
+        }
+        return doc.lines + 1
+      }
+      const end = sectionEnd(heading)
+      let sibling = 0
+      if (id === 'sectionUp') {
+        for (let n = heading - 1; n >= 1; n--) {
+          const match = /^(#{1,6}) /.exec(doc.line(n).text)
+          if (match && match[1].length < level) break
+          if (match && match[1].length === level) { sibling = n; break }
+        }
+        if (!sibling || sectionEnd(sibling) !== heading) return
+        const first = doc.sliceString(doc.line(sibling).from, doc.line(heading).from)
+        const second = doc.sliceString(doc.line(heading).from, end <= doc.lines ? doc.line(end).from : doc.length)
+        view.dispatch({ changes: { from: doc.line(sibling).from, to: end <= doc.lines ? doc.line(end).from : doc.length, insert: second + first }, selection: { anchor: doc.line(sibling).from }, userEvent: 'input' })
+      } else {
+        if (end > doc.lines || !new RegExp(`^#{${level}} `).test(doc.line(end).text)) return
+        const after = sectionEnd(end)
+        const first = doc.sliceString(doc.line(heading).from, doc.line(end).from)
+        const second = doc.sliceString(doc.line(end).from, after <= doc.lines ? doc.line(after).from : doc.length)
+        view.dispatch({ changes: { from: doc.line(heading).from, to: after <= doc.lines ? doc.line(after).from : doc.length, insert: second + first }, selection: { anchor: doc.line(heading).from + second.length }, userEvent: 'input' })
+      }
+      view.focus()
+    }
+  })
+  document.getElementById('editor')?.addEventListener('paste', event => {
+    if (!Array.from(event.clipboardData?.items ?? []).some(item => item.type.startsWith('image/'))) return
+    event.preventDefault()
+    event.stopPropagation()
+    insertImage(undefined, undefined, true)
+  }, true)
   updateUiLanguage()
 
   await createEditor('editor', (markdown) => {
     updateWordCount(markdown)
+    if (markdown.trim()) {
+      const notice = document.getElementById('writing-notice')
+      if (notice?.textContent?.includes('右键') || notice?.textContent?.includes('Right-click')) notice.hidden = true
+    }
   }, () => {
     if (!editorReady) return
     if (!applyingProgrammaticChange) setDirty()
     scheduleOutlineUpdate()
   })
+  document.getElementById('editor')?.addEventListener('contextmenu', (event) => {
+    const view = getEditorView()
+    if (!view || !window.electronAPI) return
+    event.preventDefault()
+    const selection = view.state.selection.main
+    const target = event.target instanceof HTMLElement ? event.target : null
+    const kind = target?.closest('.cm-md-image') ? 'image'
+      : target?.closest('.cm-md-table-widget') ? 'table'
+      : target?.closest('[data-href]') ? 'link' : 'text'
+    const position = view.posAtCoords({ x: event.clientX, y: event.clientY })
+    if (position !== null && (selection.empty || position < selection.from || position > selection.to)) {
+      view.dispatch({ selection: { anchor: position } })
+    }
+    const lineText = view.state.doc.lineAt(view.state.selection.main.head).text
+    const heading = /^(#{1,3}) /.exec(lineText)
+    const format = heading ? `heading${heading[1].length}` : /^> /.test(lineText) ? 'quote'
+      : /^\s*[-*+] /.test(lineText) ? 'bulletList' : /^\s*\d+\. /.test(lineText) ? 'orderedList' : 'paragraph'
+    void window.electronAPI.showEditorContextMenu({ hasSelection: !view.state.selection.main.empty, kind, format })
+  })
   updateWordCount()
   editorReady = true
   resetDirty()
+  if (!getMarkdown().trim()) showWritingNotice(isChinese() ? '右键可添加标题、图片或表格。' : 'Right-click to add a heading, image, or table.')
 
   // Main asks for an authoritative snapshot before any close or quit.
   api.onRequestDocumentState(async (requestId) => {
@@ -2294,14 +2570,25 @@ async function init(): Promise<void> {
   document.addEventListener('dragover', (e) => e.preventDefault())
   document.addEventListener('drop', async (e) => {
     e.preventDefault()
+    e.stopPropagation()
     const file = e.dataTransfer?.files[0]
     if (!file) return
     const filePath = api.getPathForFile(file)
     if (!filePath) return
+    if (/\.(png|jpe?g|gif|webp|svg)$/i.test(filePath)) {
+      const view = getEditorView()
+      const target = e.target
+      if (view && target instanceof Node && document.getElementById('editor')?.contains(target)) {
+        const position = view.posAtCoords({ x: e.clientX, y: e.clientY }) ?? view.state.selection.main.from
+        insertImage(filePath, position)
+      }
+      return
+    }
+    if (!/\.(md|markdown|mdown|mkd|txt)$/i.test(filePath)) return
     const result = await api.openFilePath(filePath)
     // 'file-opened' event drives the content load when opened into this window
     void result
-  })
+  }, true)
 }
 
 // Errors after init leave no trace in a packaged app either. Same log, and the

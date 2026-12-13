@@ -1,12 +1,14 @@
 // 每轮验收拥有独立的 profile。退出时只清理本轮，顺带回收同名脚本已退出的旧轮次。
 import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { setTimeout as pause } from 'node:timers/promises'
 
-const ROOT = join(homedir(), 'Library', 'Caches', 'colamd-verify')
+const ROOT = process.platform === 'win32'
+  ? join(tmpdir(), 'colamd-verify')
+  : join(homedir(), 'Library', 'Caches', 'colamd-verify')
 
 export function stopVerifyApp(profile) {
   // 用独立 profile 标识测试窗口，匹配目录本身或其子目录。

@@ -16,6 +16,11 @@ export type FormatCommandId =
   | 'link'
   | 'bulletList'
   | 'orderedList'
+  | 'heading1'
+  | 'heading2'
+  | 'heading3'
+  | 'paragraph'
+  | 'quote'
 
 interface MarkerSpec {
   /** 包裹式标记，如加粗的 `**`。 */
@@ -139,6 +144,17 @@ export function runFormatCommand(view: EditorView, id: FormatCommandId): void {
   }
   if (id === 'orderedList') {
     toggleList(view, true)
+    return
+  }
+  if (id === 'heading1' || id === 'heading2' || id === 'heading3' || id === 'paragraph' || id === 'quote') {
+    const { from, to, lines } = selectedLines(view)
+    const prefix = id === 'quote' ? '> ' : id === 'paragraph' ? '' : `${'#'.repeat(Number(id.slice(-1)))} `
+    const next = lines.map(line => {
+      const body = line.replace(/^(\s*)(?:#{1,6}\s+|>\s*)/, '$1')
+      return body.replace(/^(\s*)/, `$1${prefix}`)
+    }).join('\n')
+    view.dispatch({ changes: { from, to, insert: next }, userEvent: 'input' })
+    view.focus()
     return
   }
   if (id === 'link') {

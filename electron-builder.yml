@@ -1,6 +1,6 @@
-appId: ai.marswave.colamd
-productName: ColaMD
-copyright: Copyright © 2024-2026 marswave.ai
+appId: app.tyaomd.editor
+productName: Tyaomd
+copyright: Copyright © 2026 Tyaomd. Based on ColaMD © 2026 marswave.ai
 
 directories:
   output: release
@@ -27,6 +27,8 @@ electronLanguages:
   - zh_CN
 
 extraResources:
+  - from: LICENSE
+    to: LICENSE
   - from: resources/templates
     to: templates
   - from: resources/demo
@@ -84,7 +86,7 @@ win:
     # Green build: unzip anywhere and run, nothing to install. No file
     # association, no Start Menu entry and no in-app updates, by design.
     - zip
-  icon: resources/icon.png
+  icon: resources/icon.ico
 
 linux:
   target:
@@ -111,8 +113,5 @@ nsis:
   artifactName: ${productName}-Setup-${version}.${ext}
   oneClick: false
   allowToChangeInstallationDirectory: true
+  include: resources/installer.nsh
 
-publish:
-  provider: github
-  owner: marswaveai
-  repo: ColaMD

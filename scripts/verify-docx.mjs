@@ -34,7 +34,7 @@ function check(name, ok, detail = '') {
 const stub = join(WORK, 'electron-stub.cjs')
 writeFileSync(stub, 'module.exports = { nativeImage: { createFromDataURL: () => ({ isEmpty: () => true }), createFromPath: () => ({ isEmpty: () => true }) } }\n')
 const bundle = join(WORK, 'docx-export.cjs')
-execFileSync('npx', ['esbuild', join(APP, 'src/main/docx-export.ts'), '--bundle', '--platform=node',
+execFileSync(process.execPath, [join(APP, 'node_modules/esbuild/bin/esbuild'), join(APP, 'src/main/docx-export.ts'), '--bundle', '--platform=node',
   '--format=cjs', `--alias:electron=${stub}`, `--outfile=${bundle}`, '--log-level=error'], { cwd: APP })
 
 const CODE = ['{', '  "key": "值",', '', '  "nested": {', '    "a": 1', '  }', '}'].join('\n')

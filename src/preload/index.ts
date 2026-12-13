@@ -56,6 +56,10 @@ export interface ElectronAPI {
   reportTheme: (theme: string) => Promise<void>
   reportTitlebarColors: (colors: { background: string; symbol: string }) => Promise<void>
   popupAppMenu: () => Promise<void>
+  showEditorContextMenu: (context: { hasSelection: boolean; kind: 'text' | 'link' | 'image' | 'table'; format: string }) => Promise<void>
+  onEditorAction: (callback: (id: string) => void) => void
+  chooseEditorImage: (path?: string, fromClipboard?: boolean) => Promise<{ markdown: string } | null>
+  onInsertEditorImage: (callback: () => void) => void
   onFullscreenChange: (callback: (isFullscreen: boolean) => void) => void
   getPathForFile: (file: File) => string
   openExternal: (url: string) => void
@@ -156,6 +160,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   reportPageWidth: (width: string) => ipcRenderer.invoke('report-page-width', width),
   reportTitlebarColors: (colors: { background: string; symbol: string }) => ipcRenderer.invoke('report-titlebar-colors', colors),
   popupAppMenu: () => ipcRenderer.invoke('popup-app-menu'),
+  showEditorContextMenu: (context: { hasSelection: boolean; kind: 'text' | 'link' | 'image' | 'table'; format: string }) => ipcRenderer.invoke('editor-context-menu', context),
+  onEditorAction: (callback: (id: string) => void) => { ipcRenderer.on('editor:action', (_event, id: string) => callback(id)) },
+  chooseEditorImage: (path?: string, fromClipboard = false) => ipcRenderer.invoke('choose-editor-image', path, fromClipboard),
+  onInsertEditorImage: (callback: () => void) => { ipcRenderer.on('editor:insert-image', () => callback()) },
   onFullscreenChange: (callback: (isFullscreen: boolean) => void) => {
     ipcRenderer.on('fullscreen-changed', (_event, isFullscreen) => callback(isFullscreen === true))
   },

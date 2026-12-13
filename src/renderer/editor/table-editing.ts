@@ -1072,6 +1072,38 @@ function insertRow(view: EditorView, below = true, targetColumn?: number): boole
   return true
 }
 
+export type TableAction = 'rowAbove' | 'rowBelow' | 'rowDelete' | 'columnRight' | 'columnDelete'
+
+/** Mouse menu commands use the same parsed table and a single undoable edit. */
+export function runTableAction(view: EditorView, action: TableAction): boolean {
+  const current = currentCell(view.state)
+  if (!current || view.state.readOnly || !view.state.facet(EditorView.editable)) return false
+  if (action === 'rowAbove' || action === 'rowBelow') return insertRow(view, action === 'rowBelow')
+  const { table, row, column } = current
+  if (action === 'rowDelete') {
+    if (row === 0 || table.rows.length <= 2) return false
+    const target = table.rows[row]
+    const from = view.state.doc.lineAt(target.from).from - 1
+    view.dispatch({ changes: { from, to: target.to, insert: '' }, selection: { anchor: Math.max(table.from, from) }, annotations: tableEdit.of(true), userEvent: 'input' })
+    view.focus()
+    return true
+  }
+  if (action === 'columnDelete' && table.align.length <= 2) return false
+  const rows = [...table.rows, table.delimiter]
+  const changes = rows.map(item => {
+    if (action === 'columnRight') {
+      const cell = item.cells[column]
+      const from = cell.to - (item.trailing && column === item.cells.length - 1 ? 1 : 0)
+      return { from, insert: item === table.delimiter ? '| --- ' : '|  ' }
+    }
+    const cell = item.cells[column]
+    return { from: cell.from, to: cell.to, insert: '' }
+  }).sort((a, b) => a.from - b.from)
+  view.dispatch({ changes, selection: { anchor: table.from }, annotations: tableEdit.of(true), userEvent: 'input' })
+  view.focus()
+  return true
+}
+
 /** 空行。引用里的空行只剩 `>`。 */
 const blankLine = (text: string) => /^[\s>]*$/.test(text)
 
