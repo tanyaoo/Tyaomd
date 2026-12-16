@@ -231,7 +231,7 @@ function blockNodes(nodes: MarkdownNode[] | undefined, sourcePath: string | null
 export async function markdownToDocx(input: DocxExportInput): Promise<Buffer> {
   const tree = parseMarkdownForWord(input.content)
   const document = new Document({
-    creator: 'ColaMD',
+    creator: 'Tyaomd',
     title: input.sourcePath ? basename(input.sourcePath, extname(input.sourcePath)) : 'Untitled',
     sections: [{ children: blockNodes(tree.children, input.sourcePath, input.images) }],
   })

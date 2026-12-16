@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <!-- ColaMD 图标源文件：resources/icon.png、icon.icns 与 resources/icons/ 下的位图都由它导出。 -->
+  <!-- Tyaomd 图标源文件说明：当前位图由 brand/v3 的透明折页图标导出。 -->
   <defs>
     <linearGradient id="paper" x1="0" y1="0" x2="0.8" y2="1">
       <stop offset="0" stop-color="#fbf8f3"/>

@@ -1,17 +1,16 @@
 {
   "name": "tyaomd",
-  "version": "2.9.0",
+  "version": "2.9.1",
   "description": "A free, elegant Markdown editor for macOS, Windows and Linux. Simple by design, always in sync with the file on disk.",
   "main": "dist/main/index.js",
   "author": {
-    "name": "marswave.ai",
-    "email": "hello@marswave.ai"
+    "name": "Tyaomd"
   },
   "license": "MIT",
-  "homepage": "https://github.com/marswaveai/colamd",
+  "homepage": "https://github.com/tanyaoo/Tyaomd",
   "repository": {
     "type": "git",
-    "url": "https://github.com/marswaveai/colamd.git"
+    "url": "https://github.com/tanyaoo/Tyaomd.git"
   },
   "scripts": {
     "dev": "electron-vite dev",

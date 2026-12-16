@@ -1017,7 +1017,7 @@ function updateSourceToggle(): void {
 function updateUiLanguage(): void {
   const zh = isChinese()
   document.documentElement.lang = zh ? 'zh-CN' : 'en'
-  document.title = 'ColaMD'
+  document.title = 'Tyaomd'
   untitledName = zh ? '未命名' : 'Untitled'
   fileTabEl().textContent = zh ? '文件' : 'Files'
   outlineTabEl().textContent = zh ? '大纲' : 'Outline'
@@ -2599,7 +2599,7 @@ function reportRuntimeError(where: string, err: unknown): void {
   const key = text.slice(0, 300)
   if (reportedErrors.has(key) || reportedErrors.size >= 50) return
   reportedErrors.add(key)
-  console.error(`ColaMD ${where}:`, err)
+  console.error(`Tyaomd ${where}:`, err)
   void window.electronAPI.logRendererError(`[${where}] ${text}`)
 }
 window.addEventListener('error', (event) => reportRuntimeError('error', event.error ?? event.message))
@@ -2608,6 +2608,6 @@ window.addEventListener('unhandledrejection', (event) => reportRuntimeError('unh
 // A packaged app has no console: without the IPC copy of this, a renderer that
 // dies during init leaves nothing behind but a white window (#126).
 init().catch((e) => {
-  console.error('ColaMD init failed:', e)
+  console.error('Tyaomd init failed:', e)
   void window.electronAPI.logRendererError(e instanceof Error ? (e.stack ?? e.message) : String(e))
 })
