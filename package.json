@@ -1,10 +1,11 @@
 {
   "name": "tyaomd",
-  "version": "2.9.1",
+  "version": "2.9.2",
   "description": "A free, elegant Markdown editor for macOS, Windows and Linux. Simple by design, always in sync with the file on disk.",
   "main": "dist/main/index.js",
   "author": {
-    "name": "Tyaomd"
+    "name": "Tyaomd",
+    "email": "53961795+tanyaoo@users.noreply.github.com"
   },
   "license": "MIT",
   "homepage": "https://github.com/tanyaoo/Tyaomd",

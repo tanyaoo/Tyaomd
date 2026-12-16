@@ -13,7 +13,7 @@ npm run dev
 
 ## 发布
 
-当前发布版本为 `2.9.1`。推送 `v2.9.1` 标签后由 `.github/workflows/release.yml` 构建并发布安装包。发布前需确认版本号、`resources/demo/changelog.md` 和 `package-lock.json` 一致。
+当前发布版本为 `2.9.2`。推送 `v2.9.2` 标签后由 `.github/workflows/release.yml` 构建并发布安装包。发布前需确认版本号、`resources/demo/changelog.md` 和 `package-lock.json` 一致。
 
 ## 来源与许可
 
