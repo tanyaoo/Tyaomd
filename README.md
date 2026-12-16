@@ -2,7 +2,7 @@
 
 一款面向中文写作者的 Markdown 编辑器，基于 [ColaMD](https://github.com/marswaveai/ColaMD) 开发。希望不熟悉 Markdown 语法的人，也能用鼠标完成常见的写作和排版。
 
-**语言 / Language:** [中文](README_CN.md) · [English](README.md)
+**语言 / Language:** [中文](README.md) · [English](README_EN.md)
 
 > Tyaomd 是独立开发的衍生版本。原项目 ColaMD 及其贡献者保留了原有署名，Tyaomd 的问题和改进请反馈到 [本仓库](https://github.com/tanyaoo/Tyaomd/issues)。
 

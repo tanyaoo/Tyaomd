@@ -2,7 +2,7 @@
 
 A Markdown editor for people who want to write without learning Markdown syntax. Tyaomd is a derivative of [ColaMD](https://github.com/marswaveai/ColaMD), focused on mouse-friendly writing and a calm reading experience.
 
-**Language / 语言:** [English](README.md) · [中文](README_CN.md)
+**Language / 语言:** [English](README_EN.md) · [中文](README.md)
 
 > Tyaomd is an independently developed derivative. ColaMD and its contributors retain their original attribution. Report Tyaomd issues and feature requests to [this repository](https://github.com/tanyaoo/Tyaomd/issues).
 
