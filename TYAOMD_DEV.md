@@ -1,6 +1,6 @@
 # Tyaomd 开发副本
 
-本目录从 [ColaMD](https://github.com/marswaveai/ColaMD) 克隆，起点为提交 `d2704af`（ColaMD 2.8.3）。官方仓库配置为 `upstream`，本地开发分支为 `tyaomd/main`。尚未配置自己的远端仓库。Windows 安装包标识和产品名已改为 Tyaomd，且未配置上游更新源；图标及部分界面文字仍沿用 ColaMD，正式分发前需要完成品牌替换。
+本目录从 [ColaMD](https://github.com/marswaveai/ColaMD) 克隆，起点为提交 `d2704af`（ColaMD 2.8.3）。官方仓库配置为 `upstream`，本地开发分支为 `tyaomd/main`，自有仓库为 [tanyaoo/Tyaomd](https://github.com/tanyaoo/Tyaomd)（私有）。产品名、Windows 安装包标识和透明圆角折页图标已改为 Tyaomd，未配置上游更新源。部分界面文字和 macOS/Linux 图标仍沿用 ColaMD，跨平台正式分发前需要继续检查。
 
 ## 本地开发
 
@@ -9,7 +9,7 @@ npm ci
 npm run dev
 ```
 
-构建：`npm run build`。静态检查：`npm run check:ci`。Windows 上的验收缓存已改用临时目录；`verify:docx` 仍依赖系统 `unzip`，当前环境无法完成。Windows NSIS 安装包已构建，但安装、右键交互和系统文件关联尚未在桌面实测。
+构建：`npm run build`。静态检查：`npm run check:ci`。Windows 上的验收缓存已改用临时目录；`verify:docx` 仍依赖系统 `unzip`，当前环境无法完成。Windows NSIS 安装包已构建，并完成本机安装与启动验证；桌面图标缓存已刷新。Fomo 内嵌写作入口仍在方案研究阶段，尚未实现。
 
 ## 来源与许可
 
